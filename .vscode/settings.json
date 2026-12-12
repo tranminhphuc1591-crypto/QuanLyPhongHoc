@@ -1,0 +1,13 @@
+{
+  "mssql.connections": [
+    {
+      "server": "(localdb)\\mssqllocaldb",
+      "database": "QuanLyPhongHocDb",
+      "authenticationType": "Integrated",
+      "profileName": "QuanLyPhongHoc (LocalDB)",
+      "trustServerCertificate": true,
+      "groupId": "ROOT",
+      "id": "9d761dab-f0e7-44b3-9cd6-2e0c99a7c900"
+    }
+  ]
+}

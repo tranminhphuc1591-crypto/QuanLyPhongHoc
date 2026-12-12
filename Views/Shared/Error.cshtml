@@ -1,0 +1,15 @@
+@model ErrorViewModel
+@{
+    Layout = "_PublicLayout";
+    ViewData["Title"] = "Đã xảy ra lỗi";
+}
+
+<div class="alert alert-danger shadow-sm">
+    <h4 class="alert-heading fw-bold"><i class="bi bi-exclamation-octagon me-2"></i>Đã xảy ra lỗi</h4>
+    <p>Hệ thống gặp sự cố trong quá trình xử lý yêu cầu của bạn. Vui lòng thử lại sau.</p>
+    @if (Model.ShowRequestId)
+    {
+        <hr />
+        <p class="mb-0 small"><strong>Mã yêu cầu:</strong> <code>@Model.RequestId</code></p>
+    }
+</div>

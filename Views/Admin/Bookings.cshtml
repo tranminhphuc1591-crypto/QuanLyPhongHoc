@@ -1,0 +1,246 @@
+@model List<Booking>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Quản lý & Duyệt lịch đặt phòng";
+    var rooms = ViewBag.Rooms as List<Room> ?? new List<Room>();
+    var filterStatus = ViewBag.FilterStatus as BookingStatus?;
+    var filterRoomId = ViewBag.FilterRoomId as int?;
+    var fromDate = ViewBag.FromDate as string;
+    var toDate = ViewBag.ToDate as string;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h4 class="fw-bold mb-0"><i class="bi bi-calendar-check text-primary me-2"></i>Quản lý &amp; Duyệt lịch đặt phòng</h4>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#recurringModal">
+            <i class="bi bi-arrow-repeat me-1"></i>Tạo lịch cố định lặp tuần
+        </button>
+        <a asp-action="ExportCsv" asp-route-fromDate="@fromDate" asp-route-toDate="@toDate" asp-route-roomId="@filterRoomId" class="btn btn-success btn-sm">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Xuất báo cáo CSV
+        </a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Bookings" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">-- Tất cả --</option>
+                    @foreach (BookingStatus st in Enum.GetValues(typeof(BookingStatus)))
+                    {
+                        <option value="@st" selected="@(filterStatus == st)">@st.GetDisplayName()</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Phòng</label>
+                <select name="roomId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả phòng --</option>
+                    @foreach (var r in rooms)
+                    {
+                        <option value="@r.Id" selected="@(filterRoomId == r.Id)">@r.RoomCode - @r.RoomName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Từ ngày</label>
+                <input type="date" name="fromDate" value="@fromDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Đến ngày</label>
+                <input type="date" name="toDate" value="@toDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Lọc</button>
+                <a asp-action="Bookings" class="btn btn-outline-secondary btn-sm">Xóa</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="ajaxFeedback" class="alert d-none"></div>
+
+@Html.AntiForgeryToken()
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã phiếu</th>
+                    <th>Phòng</th>
+                    <th>Người đăng ký</th>
+                    <th>Ngày &amp; Giờ</th>
+                    <th>Mục đích</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model)
+                {
+                    <tr id="row-@b.Id">
+                        <td><span class="badge bg-dark">@b.BookingCode</span></td>
+                        <td class="fw-semibold">@b.Room.RoomCode</td>
+                        <td>
+                            <div>@b.RequesterName</div>
+                            <div class="small text-muted">@b.RequesterEmail | @b.DepartmentOrClass</div>
+                        </td>
+                        <td>
+                            <div>@b.BookingDate.ToString("dd/MM/yyyy")</div>
+                            <div class="small fw-semibold text-primary">@b.StartTime.ToString(@"hh\:mm") - @b.EndTime.ToString(@"hh\:mm")</div>
+                        </td>
+                        <td>
+                            <div>@b.Purpose</div>
+                            @if (!string.IsNullOrEmpty(b.AdminNote))
+                            {
+                                <div class="small text-muted fst-italic">Ghi chú: @b.AdminNote</div>
+                            }
+                        </td>
+                        <td>
+                            @switch (b.Status)
+                            {
+                                case BookingStatus.Approved:
+                                    <span class="badge bg-success">Đã duyệt</span>
+                                    break;
+                                case BookingStatus.Pending:
+                                    <span class="badge bg-warning text-dark">Chờ duyệt</span>
+                                    break;
+                                case BookingStatus.Rejected:
+                                    <span class="badge bg-danger">Từ chối</span>
+                                    break;
+                                case BookingStatus.Cancelled:
+                                    <span class="badge bg-secondary">Đã hủy</span>
+                                    break;
+                            }
+                        </td>
+                        <td class="text-end">
+                            @if (b.Status == BookingStatus.Pending)
+                            {
+                                <button type="button" class="btn btn-success btn-sm" onclick="reviewBooking(@b.Id, true)">
+                                    <i class="bi bi-check-lg"></i> Duyệt
+                                </button>
+                                <button type="button" class="btn btn-danger btn-sm" onclick="reviewBooking(@b.Id, false)">
+                                    <i class="bi bi-x-lg"></i> Từ chối
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="text-muted small">--</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="recurringModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form asp-action="CreateRecurring" method="post">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-arrow-repeat me-2"></i>Tạo lịch cố định lặp lại theo tuần</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phòng học *</label>
+                            <select name="RoomId" class="form-select" required>
+                                @foreach (var r in rooms.Where(x => x.Status == RoomStatus.SanSang))
+                                {
+                                    <option value="@r.Id">@r.RoomCode - @r.RoomName</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Ngày bắt đầu (tuần 1) *</label>
+                            <input type="date" name="StartDate" class="form-control" required value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giờ bắt đầu (24h) *</label>
+                            <select name="StartTime" class="form-select" required>
+                                @for (var m = 6 * 60 + 30; m <= 21 * 60; m += 30)
+                                {
+                                    var t = TimeSpan.FromMinutes(m).ToString(@"hh\:mm");
+                                    <option value="@t" selected="@(t == "07:30")">@t</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giờ kết thúc (24h) *</label>
+                            <select name="EndTime" class="form-select" required>
+                                @for (var m = 7 * 60; m <= 21 * 60 + 30; m += 30)
+                                {
+                                    var t = TimeSpan.FromMinutes(m).ToString(@"hh\:mm");
+                                    <option value="@t" selected="@(t == "10:30")">@t</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Số tuần lặp (1-15) *</label>
+                            <input type="number" name="RepeatWeeks" class="form-control" min="1" max="15" value="4" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Giảng viên / Đơn vị phụ trách *</label>
+                            <input type="text" name="RequesterName" class="form-control" required value="Ban Quản lý Đào tạo" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Email *</label>
+                            <input type="email" name="RequesterEmail" class="form-control" required value="daotao@quanlyphonghoc.edu.vn" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Khoa / Lớp *</label>
+                            <input type="text" name="DepartmentOrClass" class="form-control" required placeholder="VD: Khoa CNTT - K18" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Môn học / Mục đích *</label>
+                            <input type="text" name="Purpose" class="form-control" required placeholder="VD: Lịch học cố định Web Nâng Cao" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-primary">Kiểm tra &amp; Tạo lịch lặp</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        async function reviewBooking(id, isApprove) {
+            const note = isApprove
+                ? prompt('Ghi chú duyệt (có thể bỏ trống):', 'Đã phê duyệt')
+                : prompt('Lý do từ chối (có thể bỏ trống):', '');
+            if (note === null) return;
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const url = isApprove ? '/Admin/ApproveAjax' : '/Admin/RejectAjax';
+            const body = new URLSearchParams({ id, adminNote: note });
+
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body
+            });
+            const data = await res.json();
+            const alertEl = document.getElementById('ajaxFeedback');
+            alertEl.classList.remove('d-none', 'alert-success', 'alert-danger');
+            alertEl.classList.add(data.success ? 'alert-success' : 'alert-danger');
+            alertEl.textContent = data.message;
+
+            if (data.success) {
+                setTimeout(() => location.reload(), 900);
+            }
+        }
+    </script>
+}

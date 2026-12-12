@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.dbmdl
+*.jfm
+appsettings.Development.json
+~$*
+Slide thuyet trinh/
+*.docx

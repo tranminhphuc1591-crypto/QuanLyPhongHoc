@@ -1,0 +1,60 @@
+@model PublicIncidentCreateVm
+@{
+    Layout = "_PublicLayout";
+    ViewData["Title"] = "Báo hỏng thiết bị";
+    var rooms = ViewBag.Rooms as List<Room> ?? new List<Room>();
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold">
+                <i class="bi bi-tools text-danger me-2"></i>Phiếu báo hỏng thiết bị phòng học
+            </div>
+            <div class="card-body">
+                @if (TempData["SuccessMessage"] != null)
+                {
+                    <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+                }
+
+                <form asp-action="Create" method="post">
+                    <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chọn phòng gặp sự cố *</label>
+                        <select asp-for="RoomId" class="form-select">
+                            <option value="">-- Chọn phòng --</option>
+                            @foreach (var r in rooms)
+                            {
+                                <option value="@r.Id">@r.RoomCode - @r.RoomName (@r.Location)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="RoomId" class="text-danger small"></span>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-7">
+                            <label class="form-label fw-semibold">Họ tên người báo cáo *</label>
+                            <input asp-for="ReporterName" class="form-control" placeholder="VD: Sinh viên Nguyễn Văn B" />
+                            <span asp-validation-for="ReporterName" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">Mức độ nghiêm trọng</label>
+                            <select asp-for="Severity" asp-items="Html.GetEnumSelectList<IncidentSeverity>()" class="form-select"></select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mô tả chi tiết sự cố *</label>
+                        <textarea asp-for="Description" class="form-control" rows="4" placeholder="VD: Máy số 12 không lên nguồn, máy chiếu bị chập chờn..."></textarea>
+                        <span asp-validation-for="Description" class="text-danger small"></span>
+                    </div>
+
+                    <button type="submit" class="btn btn-danger">
+                        <i class="bi bi-send-exclamation me-1"></i>Gửi báo hỏng
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

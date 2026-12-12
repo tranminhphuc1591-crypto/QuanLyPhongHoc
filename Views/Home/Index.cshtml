@@ -1,0 +1,419 @@
+@model List<Room>
+@{
+    Layout = "_PublicLayout";
+    ViewData["Title"] = "Lịch & Đặt phòng Trực tuyến";
+}
+
+<div class="row g-3">
+    <div class="col-lg-4 col-xxl-3">
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-header bg-white fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-funnel text-primary"></i> Bộ lọc phòng học
+            </div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Loại phòng</label>
+                    <select id="filterType" class="form-select form-select-sm">
+                        <option value="">-- Tất cả --</option>
+                        <option value="LyThuyet">Phòng Lý thuyết</option>
+                        <option value="ThucHanh">Phòng Thực hành</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Sức chứa tối thiểu</label>
+                    <input type="number" id="filterCapacity" class="form-control form-control-sm" min="1" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Từ khóa</label>
+                    <input type="text" id="filterKeyword" class="form-control form-control-sm" />
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-door-open text-primary me-1"></i> Danh sách phòng</span>
+                <span class="badge bg-secondary" id="roomCount">@Model.Count</span>
+            </div>
+            <div class="list-group list-group-flush" id="roomListContainer" style="max-height: 550px; overflow-y: auto;">
+                @foreach (var r in Model)
+                {
+                    <div class="list-group-item list-group-item-action room-item" data-room-id="@r.Id">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="fw-bold text-primary">@r.RoomCode - @r.RoomName</div>
+                                <div class="text-muted text-nowrap overflow-hidden text-truncate" style="font-size: 0.88rem;">
+                                    <i class="bi bi-tag"></i> @(r.RoomType == RoomType.LyThuyet ? "Lý thuyết" : "Thực hành") &bull;
+                                    <i class="bi bi-geo-alt"></i> @r.Location &bull; <i class="bi bi-people"></i> @r.Capacity chỗ
+                                </div>
+                            </div>
+                            <div class="d-flex flex-column align-items-end gap-1">
+                                <span class="badge @(r.Status == RoomStatus.SanSang ? "bg-success" : "bg-secondary")">
+                                    @(r.Status == RoomStatus.SanSang ? "Sẵn sàng" : "Bảo trì")
+                                </span>
+                                @{
+                                    var openInc = r.IncidentReports.Count(i => i.Status != IncidentStatus.DaSua);
+                                }
+                                @if (openInc > 0)
+                                {
+                                    <span class="badge bg-warning text-dark" style="font-size: 0.7rem;">
+                                        <i class="bi bi-exclamation-triangle"></i> @openInc sự cố
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                        <div class="mt-2 d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" onclick="selectRoomForCalendar(@r.Id, '@r.RoomCode')">
+                                <i class="bi bi-calendar-week"></i> Xem lịch
+                            </button>
+                            @if (r.Status == RoomStatus.SanSang)
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal(@r.Id)">
+                                    <i class="bi bi-plus-circle"></i> Đặt phòng
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8 col-xxl-9">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="fw-bold fs-6"><i class="bi bi-calendar3 text-primary me-1"></i> Lịch sử dụng phòng</span>
+                    <span id="selectedRoomBadge" class="badge bg-info text-dark ms-2">Tất cả phòng</span>
+                    <button type="button" id="clearRoomFilterBtn" class="btn btn-link btn-sm p-0 ms-1 d-none" onclick="selectRoomForCalendar(null, 'Tất cả phòng')">
+                        (Xem tất cả)
+                    </button>
+                </div>
+                <div class="d-flex align-items-center gap-3 small">
+                    <span><span class="badge bg-success">&nbsp;</span> Đã duyệt</span>
+                    <span><span class="badge bg-warning text-dark">&nbsp;</span> Chờ duyệt</span>
+                    <span><span class="badge bg-secondary">&nbsp;</span> Bảo trì</span>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal()">
+                        <i class="bi bi-calendar-plus me-1"></i>Đặt phòng mới
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="calendar"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="bookingModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-calendar-plus me-2"></i>Đăng ký mượn phòng học / phòng máy</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="publicBookingForm">
+                <div class="modal-body">
+                    <div id="bookingAlert" class="alert d-none"></div>
+                    <div id="availabilityStatus" class="small mb-2"></div>
+                    <div id="roomIncidentWarning" class="alert alert-warning py-2 small d-none mb-3"></div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Phòng học *</label>
+                            <select id="bkRoomId" class="form-select" required>
+                                @foreach (var r in Model.Where(x => x.Status == RoomStatus.SanSang))
+                                {
+                                    <option value="@r.Id">@r.RoomCode - @r.RoomName (@r.Capacity chỗ)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Ngày sử dụng *</label>
+                            <input type="date" id="bkDate" class="form-control" required min="@DateTime.Today.ToString("yyyy-MM-dd")" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Giờ bắt đầu (24h) *</label>
+                            <select id="bkStart" class="form-select" required>
+                                @for (var m = 6 * 60 + 30; m <= 21 * 60; m += 30)
+                                {
+                                    var t = TimeSpan.FromMinutes(m).ToString(@"hh\:mm");
+                                    <option value="@t" selected="@(t == "07:30")">@t</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Giờ kết thúc (24h) *</label>
+                            <select id="bkEnd" class="form-select" required>
+                                @for (var m = 7 * 60; m <= 21 * 60 + 30; m += 30)
+                                {
+                                    var t = TimeSpan.FromMinutes(m).ToString(@"hh\:mm");
+                                    <option value="@t" selected="@(t == "09:30")">@t</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Họ tên người đăng ký *</label>
+                            <input type="text" id="bkName" class="form-control" required placeholder="VD: Nguyễn Văn A" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Email liên hệ *</label>
+                            <input type="email" id="bkEmail" class="form-control" required placeholder="VD: a.nv@school.edu.vn" />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Khoa / Lớp / Đơn vị *</label>
+                            <input type="text" id="bkDept" class="form-control" required placeholder="VD: Khoa CNTT - Lớp K18.Th.D1" />
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label fw-semibold">Mục đích sử dụng *</label>
+                            <textarea id="bkPurpose" class="form-control" rows="2" required placeholder="VD: Thực hành môn Lập trình Web Nâng Cao"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" id="btnSubmitBooking" class="btn btn-primary">
+                        <i class="bi bi-send me-1"></i>Gửi yêu cầu đặt phòng
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="eventDetailModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-info-circle text-primary me-2"></i>Chi tiết lịch phòng</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="eventDetailBody"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/locales-all.global.min.js"></script>
+    <script>
+        let calendar;
+        let currentRoomId = null;
+        const bookingModal = new bootstrap.Modal(document.getElementById('bookingModal'));
+        const detailModal = new bootstrap.Modal(document.getElementById('eventDetailModal'));
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const calendarEl = document.getElementById('calendar');
+            calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'timeGridWeek',
+                locale: 'vi',
+                firstDay: 1,
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: 'dayGridMonth,timeGridWeek,listWeek'
+                },
+                buttonText: {
+                    today: 'Hôm nay',
+                    month: 'Tháng',
+                    week: 'Tuần',
+                    list: 'Danh sách'
+                },
+                slotMinTime: '06:30:00',
+                slotMaxTime: '21:30:00',
+                slotEventOverlap: false,
+                allDaySlot: false,
+                selectable: true,
+                height: 670,
+                eventContent: function (arg) {
+                    if (arg.view.type === 'listWeek') return;
+                    const p = arg.event.extendedProps;
+                    const startStr = arg.event.start.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                    const endStr = arg.event.end.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                    const purpose = arg.event.title.replace(/^\[[^\]]+\]\s*/, '');
+                    return {
+                        html: `
+                            <div class="px-1 overflow-hidden">
+                                <div class="fw-bold text-truncate" style="font-size:0.82rem;">[${p.roomCode}] ${startStr}-${endStr}</div>
+                                <div class="text-truncate" style="font-size:0.8rem; opacity:0.95;">${purpose}</div>
+                            </div>
+                        `
+                    };
+                },
+                eventDidMount: function (info) {
+                    const p = info.event.extendedProps;
+                    info.el.title = `[${p.roomCode}] ${info.event.title}\nNgười đặt: ${p.requester} (${p.status})`;
+                },
+                events: function (info, successCallback, failureCallback) {
+                    let url = `/api/calendar/events?start=${encodeURIComponent(info.startStr)}&end=${encodeURIComponent(info.endStr)}`;
+                    if (currentRoomId) url += `&roomId=${currentRoomId}`;
+                    fetch(url)
+                        .then(r => r.json())
+                        .then(data => successCallback(data))
+                        .catch(err => failureCallback(err));
+                },
+                dateClick: function (info) {
+                    const dt = new Date(info.dateStr);
+                    const dateVal = info.dateStr.split('T')[0];
+                    let startStr = '07:30';
+                    let endStr = '09:30';
+                    if (info.dateStr.includes('T')) {
+                        const hh = String(dt.getHours()).padStart(2, '0');
+                        const mm = String(dt.getMinutes()).padStart(2, '0');
+                        startStr = `${hh}:${mm}`;
+                        const endDt = new Date(dt.getTime() + 2 * 60 * 60 * 1000);
+                        const endMinutes = Math.min(endDt.getHours() * 60 + endDt.getMinutes(), 21 * 60 + 30);
+                        const eh = String(Math.floor(endMinutes / 60)).padStart(2, '0');
+                        const em = String(endMinutes % 60).padStart(2, '0');
+                        endStr = `${eh}:${em}`;
+                    }
+                    openBookingModal(currentRoomId, dateVal, startStr, endStr);
+                },
+                eventClick: function (info) {
+                    const p = info.event.extendedProps;
+                    document.getElementById('eventDetailBody').innerHTML = `
+                        <p><strong>Mã phiếu:</strong> <span class="badge bg-dark">${p.bookingCode}</span></p>
+                        <p><strong>Phòng:</strong> ${p.roomCode} - ${p.roomName}</p>
+                        <p><strong>Mục đích:</strong> ${info.event.title}</p>
+                        <p><strong>Người đăng ký:</strong> ${p.requester} (${p.department})</p>
+                        <p><strong>Thời gian:</strong> ${info.event.start.toLocaleString('vi-VN')} - ${info.event.end.toLocaleTimeString('vi-VN')}</p>
+                        <p><strong>Trạng thái:</strong> <span class="badge ${p.status === 'Đã duyệt' ? 'bg-success' : 'bg-warning text-dark'}">${p.status}</span></p>
+                    `;
+                    detailModal.show();
+                }
+            });
+            calendar.render();
+
+            ['filterType', 'filterCapacity', 'filterKeyword'].forEach(id => {
+                document.getElementById(id).addEventListener('input', loadFilteredRooms);
+            });
+
+            ['bkRoomId', 'bkDate', 'bkStart', 'bkEnd'].forEach(id => {
+                document.getElementById(id).addEventListener('change', checkAvailability);
+            });
+        });
+
+        function selectRoomForCalendar(roomId, roomLabel) {
+            currentRoomId = roomId;
+            document.getElementById('selectedRoomBadge').textContent = roomId ? `Phòng ${roomLabel}` : 'Tất cả phòng';
+            document.getElementById('clearRoomFilterBtn').classList.toggle('d-none', !roomId);
+            calendar.refetchEvents();
+        }
+
+        function openBookingModal(roomId = null, dateStr = null, startStr = null, endStr = null) {
+            document.getElementById('bookingAlert').classList.add('d-none');
+            if (roomId) document.getElementById('bkRoomId').value = roomId;
+            if (dateStr) document.getElementById('bkDate').value = dateStr;
+            if (startStr) document.getElementById('bkStart').value = startStr;
+            if (endStr) document.getElementById('bkEnd').value = endStr;
+            bookingModal.show();
+            checkAvailability();
+        }
+
+        async function checkAvailability() {
+            const roomId = document.getElementById('bkRoomId').value;
+            const date = document.getElementById('bkDate').value;
+            const start = document.getElementById('bkStart').value;
+            const end = document.getElementById('bkEnd').value;
+            const el = document.getElementById('availabilityStatus');
+            if (!roomId || !date || !start || !end) return;
+
+            const res = await fetch(`/api/calendar/check-availability?roomId=${roomId}&date=${date}&startTime=${start}:00&endTime=${end}:00`);
+            const data = await res.json();
+            el.className = data.isAvailable ? 'small mb-2 text-success fw-semibold' : 'small mb-2 text-danger fw-semibold';
+            el.innerHTML = `<i class="bi ${data.isAvailable ? 'bi-check-circle' : 'bi-exclamation-triangle'} me-1"></i>${data.message}`;
+
+            const warnEl = document.getElementById('roomIncidentWarning');
+            if (data.incidents && data.incidents.length > 0) {
+                warnEl.classList.remove('d-none');
+                warnEl.innerHTML = `<strong><i class="bi bi-tools me-1"></i>Lưu ý thiết bị phòng này đang có sự cố:</strong><ul class="mb-0 mt-1 ps-3">${data.incidents.map(i => `<li>${i.description} <span class="badge bg-dark">${i.severity}</span></li>`).join('')}</ul>`;
+            } else {
+                warnEl.classList.add('d-none');
+                warnEl.innerHTML = '';
+            }
+        }
+
+        async function loadFilteredRooms() {
+            const type = document.getElementById('filterType').value;
+            const cap = document.getElementById('filterCapacity').value;
+            const kw = document.getElementById('filterKeyword').value;
+            const params = new URLSearchParams();
+            if (type) params.append('roomType', type);
+            if (cap) params.append('minCapacity', cap);
+            if (kw) params.append('keyword', kw);
+
+            const res = await fetch(`/api/calendar/rooms?${params.toString()}`);
+            const rooms = await res.json();
+            document.getElementById('roomCount').textContent = rooms.length;
+            const container = document.getElementById('roomListContainer');
+
+            if (rooms.length === 0) {
+                container.innerHTML = '<div class="p-3 text-center text-muted small">Không tìm thấy phòng phù hợp.</div>';
+                return;
+            }
+
+            container.innerHTML = rooms.map(r => `
+                <div class="list-group-item list-group-item-action">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <div class="fw-bold text-primary">${r.roomCode} - ${r.roomName}</div>
+                            <div class="text-muted text-nowrap overflow-hidden text-truncate" style="font-size: 0.88rem;"><i class="bi bi-tag"></i> ${r.roomType} &bull; <i class="bi bi-geo-alt"></i> ${r.location} &bull; <i class="bi bi-people"></i> ${r.capacity} chỗ</div>
+                        </div>
+                        <div class="d-flex flex-column align-items-end gap-1">
+                            <span class="badge ${r.isMaintenance ? 'bg-secondary' : 'bg-success'}">${r.status}</span>
+                            ${r.openIncidentsCount > 0 ? `<span class="badge bg-warning text-dark" style="font-size: 0.7rem;"><i class="bi bi-exclamation-triangle"></i> ${r.openIncidentsCount} sự cố</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="mt-2 d-flex gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" onclick="selectRoomForCalendar(${r.id}, '${r.roomCode}')">
+                            <i class="bi bi-calendar-week"></i> Xem lịch
+                        </button>
+                        ${!r.isMaintenance ? `<button type="button" class="btn btn-primary btn-sm" onclick="openBookingModal(${r.id})"><i class="bi bi-plus-circle"></i> Đặt phòng</button>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('publicBookingForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const alertEl = document.getElementById('bookingAlert');
+            const btn = document.getElementById('btnSubmitBooking');
+            btn.disabled = true;
+
+            const payload = {
+                roomId: parseInt(document.getElementById('bkRoomId').value),
+                bookingDate: document.getElementById('bkDate').value,
+                startTime: document.getElementById('bkStart').value + ':00',
+                endTime: document.getElementById('bkEnd').value + ':00',
+                requesterName: document.getElementById('bkName').value,
+                requesterEmail: document.getElementById('bkEmail').value,
+                departmentOrClass: document.getElementById('bkDept').value,
+                purpose: document.getElementById('bkPurpose').value
+            };
+
+            try {
+                const res = await fetch('/api/calendar/book', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                alertEl.classList.remove('d-none', 'alert-success', 'alert-danger');
+                if (res.ok && data.success) {
+                    alertEl.classList.add('alert-success');
+                    alertEl.innerHTML = `<strong>Thành công!</strong> ${data.message} <a href="/Lookup?bookingCode=${data.data.bookingCode}&requesterEmail=${encodeURIComponent(payload.requesterEmail)}" class="alert-link">Tra cứu phiếu ngay</a>`;
+                    calendar.refetchEvents();
+                    e.target.reset();
+                } else {
+                    alertEl.classList.add('alert-danger');
+                    alertEl.textContent = data.message || 'Có lỗi xảy ra.';
+                }
+            } catch {
+                alertEl.classList.remove('d-none');
+                alertEl.classList.add('alert-danger');
+                alertEl.textContent = 'Lỗi kết nối máy chủ.';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    </script>
+}

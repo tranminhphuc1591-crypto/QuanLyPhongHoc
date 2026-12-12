@@ -1,0 +1,280 @@
+@model List<Room>
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Quản lý Phòng học & Thiết bị";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="fw-bold mb-0"><i class="bi bi-door-open text-primary me-2"></i>Quản lý Phòng học &amp; Thiết bị</h4>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addRoomModal">
+        <i class="bi bi-plus-circle me-1"></i>Thêm phòng mới
+    </button>
+</div>
+
+@if (TempData["AffectedBookings"] != null)
+{
+    <div class="alert alert-warning">
+        <strong><i class="bi bi-exclamation-triangle me-1"></i>Danh sách lịch đã duyệt bị ảnh hưởng do bảo trì:</strong>
+        <div class="small mt-1">@TempData["AffectedBookings"]</div>
+    </div>
+}
+
+<div class="row g-3">
+    @foreach (var r in Model)
+    {
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="fw-bold text-primary">@r.RoomCode</span> - <span class="fw-semibold">@r.RoomName</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        @{
+                            var openIncidents = r.IncidentReports.Count(i => i.Status != IncidentStatus.DaSua);
+                        }
+                        @if (openIncidents > 0)
+                        {
+                            <a asp-action="Incidents" class="badge bg-danger text-decoration-none">
+                                @openIncidents sự cố
+                            </a>
+                        }
+                        <span class="badge @(r.Status == RoomStatus.SanSang ? "bg-success" : "bg-secondary")">
+                            @(r.Status == RoomStatus.SanSang ? "Sẵn sàng" : "Đang bảo trì")
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="small text-muted mb-2">
+                        Loại: <strong>@(r.RoomType == RoomType.LyThuyet ? "Lý thuyết" : "Thực hành")</strong> &bull;
+                        Sức chứa: <strong>@r.Capacity</strong> &bull;
+                        Vị trí: <strong>@r.Location</strong>
+                    </div>
+                    @if (!string.IsNullOrEmpty(r.InstalledSoftware))
+                    {
+                        <div class="small mb-2"><i class="bi bi-pc-display me-1"></i>Phần mềm: @r.InstalledSoftware</div>
+                    }
+
+                    <div class="border-top pt-2 mt-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold">Thiết bị trong phòng (@r.Equipments.Count):</span>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                    onclick="openAddEquipmentModal(@r.Id, '@r.RoomCode')">+ Thêm TB</button>
+                        </div>
+                        <ul class="list-group list-group-flush small">
+                            @foreach (var eq in r.Equipments)
+                            {
+                                <li class="list-group-item px-0 py-1 d-flex justify-content-between align-items-center">
+                                    <span>@eq.EquipmentName (SL: @eq.Quantity)</span>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <span class="badge @(eq.Condition == EquipmentCondition.Tot ? "bg-success" : eq.Condition == EquipmentCondition.HongMotPhan ? "bg-warning text-dark" : "bg-danger")">
+                                            @eq.Condition.GetDisplayName()
+                                        </span>
+                                        <button type="button" class="btn btn-link text-primary btn-sm p-0 ms-1" title="Chỉnh sửa thiết bị"
+                                                onclick="openEditEquipmentModal(@eq.Id, '@eq.EquipmentName', @eq.Quantity, '@((int)eq.Condition)')">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <form asp-action="DeleteEquipment" method="post" class="d-inline" onsubmit="return confirm('Xóa thiết bị này?');">
+                                            <input type="hidden" name="equipmentId" value="@eq.Id" />
+                                            <button type="submit" class="btn btn-link text-danger btn-sm p-0 ms-1" title="Xóa thiết bị"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+                <div class="card-footer bg-white d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm"
+                            onclick="openEditRoomModal(@r.Id, '@r.RoomCode', '@r.RoomName', '@((int)r.RoomType)', @r.Capacity, '@r.Location', '@(r.InstalledSoftware ?? "")', '@((int)r.Status)')">
+                        <i class="bi bi-pencil"></i> Sửa / Bảo trì
+                    </button>
+                    <form asp-action="DeleteRoom" method="post" onsubmit="return confirm('Xóa phòng @r.RoomCode?');">
+                        <input type="hidden" name="id" value="@r.Id" />
+                        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Xóa</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="modal fade" id="addRoomModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="CreateRoom" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Thêm phòng học mới</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Mã phòng *</label>
+                        <input name="RoomCode" class="form-control" required placeholder="VD: PM05" />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Tên phòng *</label>
+                        <input name="RoomName" class="form-control" required placeholder="Phòng Thực hành 05" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Loại phòng</label>
+                        <select name="RoomType" asp-items="Html.GetEnumSelectList<RoomType>()" class="form-select"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Sức chứa *</label>
+                        <input type="number" name="Capacity" class="form-control" required min="1" value="40" />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Vị trí *</label>
+                        <input name="Location" class="form-control" required placeholder="Tầng 2 - Nhà B" />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Phần mềm cài sẵn</label>
+                        <input name="InstalledSoftware" class="form-control" placeholder="Visual Studio, SQL Server..." />
+                    </div>
+                    <input type="hidden" name="Status" value="0" />
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Lưu phòng</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editRoomModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="UpdateRoom" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Cập nhật phòng học</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                    <input type="hidden" id="editRoomId" name="Id" />
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Mã phòng *</label>
+                        <input id="editRoomCode" name="RoomCode" class="form-control" required />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold">Tên phòng *</label>
+                        <input id="editRoomName" name="RoomName" class="form-control" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Loại phòng</label>
+                        <select id="editRoomType" name="RoomType" asp-items="Html.GetEnumSelectList<RoomType>()" class="form-select"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Sức chứa</label>
+                        <input type="number" id="editCapacity" name="Capacity" class="form-control" required min="1" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Trạng thái</label>
+                        <select id="editStatus" name="Status" asp-items="Html.GetEnumSelectList<RoomStatus>()" class="form-select"></select>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Vị trí *</label>
+                        <input id="editLocation" name="Location" class="form-control" required />
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Phần mềm cài sẵn</label>
+                        <input id="editSoftware" name="InstalledSoftware" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Cập nhật</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addEquipmentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="AddEquipment" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Thêm thiết bị cho phòng <span id="eqRoomCodeLabel"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                    <input type="hidden" id="eqRoomId" name="RoomId" />
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Tên thiết bị *</label>
+                        <input name="EquipmentName" class="form-control" required placeholder="VD: Máy chiếu Sony" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Số lượng *</label>
+                        <input type="number" name="Quantity" class="form-control" required min="1" value="1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tình trạng</label>
+                        <select name="Condition" asp-items="Html.GetEnumSelectList<EquipmentCondition>()" class="form-select"></select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Thêm thiết bị</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editEquipmentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="UpdateEquipment" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Điều chỉnh thông tin thiết bị</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-2">
+                    <input type="hidden" id="editEqId" name="equipmentId" />
+                    <div class="col-md-12">
+                        <label class="form-label small fw-semibold">Tên thiết bị *</label>
+                        <input id="editEqName" name="equipmentName" class="form-control" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Số lượng *</label>
+                        <input type="number" id="editEqQty" name="quantity" class="form-control" required min="1" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tình trạng</label>
+                        <select id="editEqCond" name="condition" asp-items="Html.GetEnumSelectList<EquipmentCondition>()" class="form-select"></select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openEditEquipmentModal(id, name, qty, cond) {
+            document.getElementById('editEqId').value = id;
+            document.getElementById('editEqName').value = name;
+            document.getElementById('editEqQty').value = qty;
+            document.getElementById('editEqCond').value = cond;
+            new bootstrap.Modal(document.getElementById('editEquipmentModal')).show();
+        }
+        function openEditRoomModal(id, code, name, type, cap, loc, sw, status) {
+            document.getElementById('editRoomId').value = id;
+            document.getElementById('editRoomCode').value = code;
+            document.getElementById('editRoomName').value = name;
+            document.getElementById('editRoomType').value = type;
+            document.getElementById('editCapacity').value = cap;
+            document.getElementById('editLocation').value = loc;
+            document.getElementById('editSoftware').value = sw;
+            document.getElementById('editStatus').value = status;
+            new bootstrap.Modal(document.getElementById('editRoomModal')).show();
+        }
+
+        function openAddEquipmentModal(roomId, roomCode) {
+            document.getElementById('eqRoomId').value = roomId;
+            document.getElementById('eqRoomCodeLabel').textContent = roomCode;
+            new bootstrap.Modal(document.getElementById('addEquipmentModal')).show();
+        }
+    </script>
+}
